@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
 <title>BOBCAT BINGO</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23f59e0b'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#020617;--card:#0f172a;--sub:#1e293b;--line:#334155;--text:#f1f5f9;--dim:#94a3b8;--accent:#f59e0b;--ink:#09090b}
@@ -137,7 +139,7 @@ label{display:block;text-align:left;font-size:.75rem;font-weight:800;text-transf
   <section id="vHome" class="view center">
     <div class="emblem" data-emblem></div>
     <h1>BOBCAT BINGO</h1>
-    <p class="dim">Same Wi-Fi bingo. No internet needed.</p>
+    <p class="dim" id="tagline">Same Wi-Fi bingo. No internet needed.</p>
     <button id="btnPlayer" class="primary big">PLAYER</button>
     <button id="btnHost" class="big">HOST</button>
   </section>
@@ -401,9 +403,130 @@ function cardGrid(card, onTap, called) {
   return g;
 }
 
+/* ---------- WEB MODE (PWA on https): phones connect with WebRTC; a PeerJS server only introduces them ---------- */
+const WEB = !native && location.protocol === "https:";
+const NET = {
+  signal: "wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4",
+  rtc: { iceServers: [
+    { urls: "stun:stun.nextcloud.com:443" },
+    { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" }
+  ] }
+};
+const hostPeer = code => "bobcatbingo-" + code;
+function signalling(id, token, onMessage, onDown) {
+  const ws = new WebSocket(`${NET.signal}&id=${id}&token=${token}`);
+  let beat, opened = false, done = false, fail, ok;
+  const ready = new Promise((a, b) => { ok = a; fail = b; });
+  const timer = setTimeout(() => end("timeout"), 10000);
+  function end(why) {
+    if (done) return; done = true; clearTimeout(timer); clearInterval(beat); ws.close();
+    if (!opened) fail(new Error(why)); else onDown?.();
+  }
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === "OPEN") { opened = true; clearTimeout(timer); beat = setInterval(() => ws.send('{"type":"HEARTBEAT"}'), 5000); ok(); }
+    else if (m.type === "ID-TAKEN") end("taken");
+    else if (m.type === "ERROR") end("error");
+    else onMessage(m);
+  };
+  ws.onerror = ws.onclose = () => end("closed");
+  return { ready, send: (type, dst, payload) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type, dst, payload })); }, close: () => { done = true; clearTimeout(timer); clearInterval(beat); ws.close(); } };
+}
+/* Send the full description once ICE candidates are gathered, so no trickle messages are needed. */
+async function localDescription(pc, desc) {
+  await pc.setLocalDescription(desc);
+  if (pc.iceGatheringState !== "complete") await new Promise(done => {
+    const t = setTimeout(done, 2500);
+    pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); done(); } });
+  });
+  return pc.localDescription.toJSON();
+}
+
+const webHost = {
+  sig: null, active: false, links: new Map(), players: new Map(),
+  async start() {
+    this.active = true;
+    const sig = signalling(hostPeer(H.code), H.token, m => this.offer(m), () => {
+      if (this.active && this.sig === sig) { toast("Connection service lost. Reconnecting…"); this.retry(); }
+    });
+    this.sig = sig; await sig.ready;
+  },
+  retry() { setTimeout(() => { if (this.active) this.start().catch(() => this.retry()); }, 3000); },
+  async offer(m) {
+    if (m.type !== "OFFER" || !m.payload?.sdp || (this.links.size >= 100 && !this.links.has(m.src))) return;
+    this.links.get(m.src)?.close();
+    const pc = new RTCPeerConnection(NET.rtc); this.links.set(m.src, pc);
+    let id = null;
+    pc.ondatachannel = ({ channel }) => channel.onmessage = e => {
+      if (!this.active || typeof e.data !== "string" || e.data.length > 20000) return;
+      let b; try { b = JSON.parse(e.data); } catch { return; }
+      if (!b || b.code !== H?.code) return;
+      id = id || String(b.id || "").slice(0, 24);
+      if (!id) return;
+      if (b.leave) { this.players.delete(id); pc.close(); this.links.delete(m.src); return; }
+      const old = this.players.get(id), c = b.claim || null;
+      this.players.set(id, { id, name: String(b.name || "Player").slice(0, 16), claim: c, at: c ? (old?.claim?.id === c.id ? old.at : Date.now()) : 0, seen: Date.now() });
+      if (channel.readyState === "open") channel.send(JSON.stringify({ state: publicState() }));
+    };
+    pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) { pc.close(); if (this.links.get(m.src) === pc) this.links.delete(m.src); } };
+    try {
+      await pc.setRemoteDescription(m.payload.sdp);
+      const sdp = await localDescription(pc, await pc.createAnswer());
+      this.sig.send("ANSWER", m.src, { sdp, type: "data", connectionId: m.payload.connectionId });
+    } catch { pc.close(); this.links.delete(m.src); }
+  },
+  sync() {
+    const now = Date.now();
+    for (const [id, p] of this.players) if (now - p.seen > (p.claim ? 60000 : 12000)) this.players.delete(id);
+    return { players: [...this.players.values()] };
+  },
+  stop() { this.active = false; this.sig?.close(); this.sig = null; this.links.forEach(pc => pc.close()); this.links.clear(); this.players.clear(); }
+};
+
+const webPlayer = {
+  link: null, opening: null,
+  async connect(code) {
+    if (this.link?.code === code && this.link.channel.readyState === "open" && !this.link.dead) return this.link;
+    if (this.opening) return this.opening;
+    this.close();
+    this.opening = (async () => {
+      const me = "bbp-" + uid(), pc = new RTCPeerConnection(NET.rtc), channel = pc.createDataChannel("bingo"), connectionId = "dc_" + uid();
+      let sig, answered, refused;
+      const answer = new Promise((a, b) => { answered = a; refused = b; }); answer.catch(() => {});
+      try {
+        sig = signalling(me, uid(), m => {
+          if (m.type === "ANSWER" && m.src === hostPeer(code)) pc.setRemoteDescription(m.payload.sdp).then(answered, refused);
+          if (m.type === "EXPIRE") { const e = new Error("no game"); e.status = 404; refused(e); }
+        });
+        await sig.ready;
+        const sdp = await localDescription(pc, await pc.createOffer());
+        sig.send("OFFER", hostPeer(code), { sdp, type: "data", connectionId, label: "bingo", reliable: true, serialization: "raw" });
+        const limit = new Promise((_, b) => setTimeout(() => b(new Error("timeout")), 15000));
+        await Promise.race([answer.then(() => new Promise(done => { if (channel.readyState === "open") done(); else channel.onopen = done; })), limit]);
+        sig.close();
+        const link = { code, pc, channel, waiting: null };
+        channel.onmessage = e => { link.waiting?.(JSON.parse(e.data)); };
+        channel.onclose = () => link.dead = true;
+        return this.link = link;
+      } catch (e) { sig?.close(); pc.close(); throw e; }
+    })();
+    try { return await this.opening; } finally { this.opening = null; }
+  },
+  async poll(body) {
+    const link = await this.connect(body.code);
+    return new Promise((ok, no) => {
+      const t = setTimeout(() => { link.dead = true; no(new Error("no reply")); }, 5000);
+      link.waiting = res => { clearTimeout(t); link.waiting = null; ok(res); };
+      link.channel.send(JSON.stringify(body));
+    });
+  },
+  leave(body) { if (this.link?.channel.readyState === "open") this.link.channel.send(JSON.stringify(body)); const l = this.link; this.link = null; setTimeout(() => l?.pc.close(), 300); },
+  close() { this.link?.pc.close(); this.link = null; }
+};
+
 /* ---------- HOST ---------- */
 let H = null, hostNet = null, hostTimer = null, hostBusy = false, claim = null;
-const newHost = () => ({ code: String(10000000 + rand(90000000)), game: 1, called: [], paused: null, winner: null, rejected: {}, done: [] });
+const newHost = () => ({ token: uid(), code: String(10000000 + rand(90000000)), game: 1, called: [], paused: null, winner: null, rejected: {}, done: [] });
 const publicState = () => ({ code: H.code, game: H.game, called: H.called, paused: H.paused, winner: H.winner, rejected: H.rejected });
 async function api(path, body) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
@@ -413,7 +536,30 @@ async function api(path, body) {
     return await r.json();
   } finally { clearTimeout(t); }
 }
+let starting = false;
+async function startWebHost() {
+  if (!store.get("webok", false, true)) {
+    if (!confirm("Web hosting needs internet. An outside connection service (PeerJS) introduces the phones and can see their IP addresses. If the Wi-Fi blocks phone-to-phone traffic, game data may pass encrypted through its relay. Continue?")) return;
+    store.set("webok", true, true);
+  }
+  H = store.get("host", null, true) || newHost();
+  H.token = H.token || uid();
+  toast("Connecting…");
+  try { await webHost.start(); }
+  catch (e) {
+    webHost.stop();
+    if (e.message === "taken") { H = null; try { sessionStorage.removeItem("bobcat_host"); } catch {} toast("That code is in use. Tap HOST again."); }
+    else toast("Could not reach the connection service. Check the internet, or the network may block it.");
+    return;
+  }
+  show("toast", false);
+  hostNet = { web: true, ips: [] };
+  navigator.wakeLock?.request("screen").catch(() => {});
+  role = "host"; view("vHost"); setupJoin(); renderHost(false); hostLoop(); show("mQr", true);
+}
 async function startHost() {
+  if (starting || role === "host") return;
+  if (WEB) { starting = true; try { await startWebHost(); } finally { starting = false; } return; }
   try {
     if (native) hostNet = await native.start();
     else {
@@ -435,7 +581,7 @@ function setupJoin() {
 }
 function drawQr() {
   const ip = $("selIp").value;
-  const url = ip ? `http://${ip}:${hostNet.port}/?c=${H.code}` : "";
+  const url = hostNet.web ? `${location.origin}${location.pathname}?c=${H.code}` : ip ? `http://${ip}:${hostNet.port}/?c=${H.code}` : "";
   $("qr").innerHTML = url ? qrSvg(url) : ""; $("joinUrl").textContent = url || "No network found";
 }
 function renderHost(animate) {
@@ -471,7 +617,7 @@ $("btnWinNew").onclick = newGame;
 async function closeSession() {
   if (!confirm("Close this session? Players are disconnected and the next session gets a new code.")) return false;
   clearTimeout(hostTimer); role = null;
-  try { if (native) { await native.sync({ state: null }); await native.stop(); } else await api("/api/host", { state: null }); } catch {}
+  try { if (WEB) webHost.stop(); else if (native) { await native.sync({ state: null }); await native.stop(); } else await api("/api/host", { state: null }); } catch {}
   H = claim = null; try { sessionStorage.removeItem("bobcat_host"); } catch {}
   for (const m of ["mCheck", "mWin", "mQr"]) show(m, false);
   view("vHome"); return true;
@@ -483,7 +629,7 @@ async function hostSync() {
   hostBusy = true;
   try {
     const state = publicState();
-    const res = native ? await native.sync({ state }) : await api("/api/host", { state });
+    const res = WEB ? webHost.sync() : native ? await native.sync({ state }) : await api("/api/host", { state });
     if (role === "host") handlePlayers(res.players || []);
   } catch { $("hCount").textContent = "?"; }
   hostBusy = false;
@@ -594,10 +740,11 @@ async function playPoll() {
   polling = true;
   const me = P, sent = P.claim?.id;
   try {
-    const res = await api("/api/poll", { code: P.code, id: pid, name: P.name, claim: P.claim });
+    const body = { code: P.code, id: pid, name: P.name, claim: P.claim };
+    const res = WEB ? await webPlayer.poll(body) : await api("/api/poll", body);
     if (role === "player" && P === me) { if (sent === P.claim?.id) applyState(res.state); else again = true; }
   } catch (e) {
-    if (role === "player" && P === me) $("pStatus").textContent = e.status === 404 ? "No game with this code. Check the host screen." : "Lost the host. Retrying… (same Wi-Fi?)";
+    if (role === "player" && P === me) $("pStatus").textContent = e.status === 404 ? "No game with this code. Check the host screen." : WEB ? "Can’t reach the host. Retrying… Check Wi-Fi and internet." : "Lost the host. Retrying… (same Wi-Fi?)";
   }
   polling = false;
   if (again) { again = false; playPoll(); }
@@ -605,7 +752,8 @@ async function playPoll() {
 async function playLoop() { clearTimeout(playTimer); await playPoll(); if (role === "player") playTimer = setTimeout(playLoop, 800); }
 function leavePlayer() {
   clearTimeout(playTimer); role = null;
-  api("/api/poll", { code: P.code, id: pid, leave: true }).catch(() => {});
+  const bye = { code: P.code, id: pid, leave: true };
+  if (WEB) webPlayer.leave(bye); else api("/api/poll", bye).catch(() => {});
   P.claim = null; savePlayer(); show("mPause", false); show("mWin", false);
 }
 
@@ -635,6 +783,11 @@ $("btnBack").onclick = async () => {
 addEventListener("beforeunload", e => { if (role === "host") e.preventDefault(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (role === "player") playLoop(); if (role === "host") hostLoop(); } });
 applySettings();
+if (WEB) {
+  $("tagline").textContent = "Web version. Internet needed to connect.";
+  navigator.serviceWorker?.register("sw.js").catch(() => {});
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && WEB && role === "host") navigator.wakeLock?.request("screen").catch(() => {}); });
 if (query) $("btnPlayer").click();
 </script>
 </body>
