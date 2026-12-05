@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>BOBCAT BINGO</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23f59e0b'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#020617;--card:#0f172a;--sub:#1e293b;--line:#334155;--text:#f1f5f9;--dim:#94a3b8;--accent:#f59e0b;--ink:#09090b}
+:root[data-theme=black]{--bg:#000;--card:#0a0a0a;--sub:#171717;--line:#2a2a2a}
+:root[data-theme=light]{--bg:#f1f5f9;--card:#fff;--sub:#e2e8f0;--line:#cbd5e1;--text:#0f172a;--dim:#475569}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font:16px/1.35 system-ui,sans-serif;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--sub);border-radius:12px;padding:10px 14px;font-weight:800;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+button.danger{background:#7f1d1d;border-color:#b91c1c;color:#fff}
+button.go{background:#10b981;border-color:#10b981;color:#052e16}
+.big{width:100%;padding:16px;font-size:1.25rem;border-radius:16px}
+.ic{width:1.3em;height:1.3em;flex:none}
+.hidden{display:none!important}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;align-items:center;gap:10px}
+header b{flex:1;color:var(--accent);letter-spacing:.06em}
+header button{padding:8px}
+main{max-width:960px;margin:0 auto;padding:12px}
+.view{display:flex;flex-direction:column;gap:12px}
+.center{align-items:center;text-align:center;max-width:360px;margin:0 auto;padding-top:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;width:100%}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.between{justify-content:space-between}
+.dim{color:var(--dim);font-size:.85rem}
+.code{font:900 1.7rem ui-monospace,monospace;color:var(--accent);letter-spacing:.12em}
+.emblem{width:150px;height:150px;border-radius:28px;border:2px solid var(--accent);background:var(--card);display:flex;align-items:center;justify-content:center;overflow:hidden;margin:0 auto}
+.emblem.sm{width:84px;height:84px;border-radius:20px}
+.emblem img,.emblem svg{width:100%;height:100%;object-fit:contain;padding:6px}
+input[type=text],select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;font-weight:700}
+label{display:block;text-align:left;font-size:.75rem;font-weight:800;text-transform:uppercase;color:var(--dim);margin:8px 0 4px}
+
+/* Balls */
+.ball{--c:#64748b;width:112px;height:112px;border-radius:50%;flex:none;background:radial-gradient(circle at 32% 28%,#fff8 0 8%,transparent 30%),var(--c);display:flex;align-items:center;justify-content:center;box-shadow:inset -8px -10px 20px #0006,0 6px 18px #0007;cursor:pointer}
+.ball span{width:68%;height:68%;border-radius:50%;background:#fff;color:#0f172a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;line-height:1}
+.ball small{font-size:.9rem}.ball strong{font-size:2.1rem}
+.ball.mini{width:62px;height:62px}.ball.mini small{font-size:.6rem}.ball.mini strong{font-size:1.15rem}
+.ball.pop{animation:pop .8s cubic-bezier(.2,1.5,.4,1)}
+@keyframes pop{0%{transform:translateY(-60px) scale(.2) rotate(-360deg);opacity:0}100%{transform:none;opacity:1}}
+.B{--c:#2563eb}.I{--c:#dc2626}.N{--c:#64748b}.G{--c:#16a34a}.O{--c:#d97706}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;min-height:28px}
+.chips i{font-style:normal;font-weight:800;font-size:.8rem;background:var(--c);color:#fff;border-radius:99px;padding:4px 9px}
+.chips i:first-child{outline:2px solid var(--text)}
+
+/* Called board: columns on phones, rows on wide screens */
+#board{display:grid;grid-auto-flow:column;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(16,auto);gap:3px}
+#board div{display:flex;align-items:center;justify-content:center;border-radius:7px;background:var(--sub);color:var(--dim);font-weight:700;font-size:.9rem;min-height:24px}
+#board .head{background:var(--c);color:#fff;font-weight:900;font-size:1.1rem}
+#board .on{background:var(--c);color:#fff;font-weight:900}
+#board .on::after{content:"✓";font-size:.7em;margin-left:3px}
+#board .last{animation:flash .7s ease-in-out 4;outline:3px solid var(--text)}
+@keyframes flash{50%{transform:scale(1.22)}}
+@media(min-width:700px){#board{grid-auto-flow:row;grid-template-columns:2.6rem repeat(15,1fr);grid-template-rows:none}#board div{min-height:40px}}
+
+/* Player cards */
+#cards.one{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;scrollbar-width:none}
+#cards.one .bcard{flex:0 0 100%;scroll-snap-align:center;max-width:none}
+#cards.all{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;min-width:0}
+.bcard h3{display:flex;justify-content:space-between;align-items:center;font-size:.85rem;margin-bottom:6px}
+.bcard h3 button{padding:4px 7px}
+.grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;max-width:440px;margin:0 auto}
+.grid5 .head{text-align:center;font-weight:900;color:#fff;background:var(--c);border-radius:8px;padding:3px 0}
+.grid5 .sq{aspect-ratio:1;padding:0;border-radius:10px;font-size:clamp(1.1rem,6.5vw,1.8rem);background:var(--bg);min-width:0}
+#cards.all .grid5{gap:2px}#cards.all .sq{font-size:clamp(.75rem,3.4vw,1.4rem);border-radius:6px}
+.grid5 .sq.on{background:var(--accent);border-color:var(--accent);color:var(--ink);box-shadow:inset 0 0 0 3px #fff8}
+.grid5 .sq.free{font-size:.65rem}
+#cards.all .sq.free{font-size:.5rem}
+.grid5 .sq.bad{background:#b91c1c;color:#fff}
+.dots{display:flex;gap:7px;justify-content:center;min-height:10px}
+.dots i{width:9px;height:9px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--accent)}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+.seg{display:flex;gap:5px}.seg button{padding:7px 12px}
+#btnBingo{font-size:1.7rem;letter-spacing:.12em}
+
+/* Overlays */
+.modal{position:fixed;inset:0;z-index:20;background:#000d;display:flex;padding:14px;overflow:auto}
+.modal>.card{margin:auto;max-width:380px;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
+.modal .stretch{width:100%}
+#qr{background:#fff;border-radius:14px;padding:6px;width:min(260px,70vw);aspect-ratio:1}
+#qr svg{width:100%;height:100%;display:block}
+.url{font:700 .95rem ui-monospace,monospace;word-break:break-all;user-select:all}
+.shout{font-size:3.6rem;font-weight:900;color:var(--accent);letter-spacing:.08em;animation:shout .6s ease-in-out infinite alternate}
+@keyframes shout{to{transform:scale(1.1) rotate(-2deg)}}
+#happy{width:220px;height:220px;animation:hop .7s ease-in-out infinite alternate}
+@keyframes hop{to{transform:translateY(-14px)}}
+.confetti{position:fixed;top:-20px;width:10px;height:16px;z-index:25;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;background:var(--text);color:var(--bg);font-weight:800;padding:12px 18px;border-radius:12px;width:max-content;max-width:92vw;text-align:center}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="hidden">
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2v3.5M12 18.500V22M2 12h3.500M18.500 12H22M4.900 4.900l2.500 2.500M16.600 16.600l2.500 2.500M4.900 19.100l2.500-2.500M16.600 7.400l2.500-2.500"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3z"/></symbol>
+  <symbol id="i-ball" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4v6h-6"/><path d="M20 15a8.500 8.500 0 1 1-2-9l3 4"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9zM17 8.500a5 5 0 0 1 0 7M19.500 6a8.500 8.500 0 0 1 0 12"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v10M6.500 6a8 8 0 1 0 11 0"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21M8 10.500h5M10.500 8v5"/></symbol>
+</svg>
+
+<!-- Backup bobcat, used when icon.png is not in the www folder -->
+<template id="tpl-cat">
+<svg viewBox="0 0 120 120" role="img" aria-label="Bobcat">
+  <path d="M22 52 18 10 25 3 28 11 50 31zM98 52l4-42-7-7-3 8-22 20z" fill="#b7793f"/>
+  <path d="M25 40 24 19 41 34zM95 40l1-21-17 15z" fill="#f5c9a0"/>
+  <path d="M60 24c27 0 42 18 42 39l13 12-15 2 8 13-19-2C80 103 71 110 60 110S40 103 31 88l-19 2 8-13-15-2 13-12c0-21 15-39 42-39z" fill="#d99a55"/>
+  <path d="M60 26l-4 20h8zM44 31l3 14 5-3zM76 31l-3 14-5-3zM17 70l16 1-14 5zM103 70l-16 1 14 5z" fill="#6b4322"/>
+  <ellipse cx="60" cy="84" rx="27" ry="21" fill="#fff4e2"/>
+  <g class="eyes-open"><ellipse cx="42" cy="61" rx="8" ry="9" fill="#fde047"/><ellipse cx="78" cy="61" rx="8" ry="9" fill="#fde047"/><ellipse cx="42" cy="61" rx="3" ry="7" fill="#111"/><ellipse cx="78" cy="61" rx="3" ry="7" fill="#111"/><circle cx="44" cy="57" r="2" fill="#fff"/><circle cx="80" cy="57" r="2" fill="#fff"/></g>
+  <g class="eyes-happy hidden" fill="none" stroke="#2b1a0e" stroke-width="5" stroke-linecap="round"><path d="M33 64q9-14 18 0M69 64q9-14 18 0"/></g>
+  <path d="M52 73h16l-8 9z" fill="#c2566b"/>
+  <path class="mouth" d="M60 82v5m-11 1q6 6 11-1 5 7 11 1" fill="none" stroke="#2b1a0e" stroke-width="3" stroke-linecap="round"/>
+  <g class="grin hidden"><path d="M41 85q19 6 38 0-3 22-19 22T41 85z" fill="#7f1d2d" stroke="#2b1a0e" stroke-width="2"/><path d="M50 101q10-9 20 0-10 9-20 0z" fill="#f4849a"/><path d="M47 87l3 8 4-7zM73 87l-3 8-4-7z" fill="#fff"/></g>
+  <path d="M36 82 8 80M36 88l-26 6M84 82l28-2M84 88l26 6" stroke="#fff4e2" stroke-width="1.500"/>
+</svg>
+</template>
+
+<header>
+  <button id="btnBack" class="hidden" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+  <b>BOBCAT BINGO</b>
+  <button id="btnSettings" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+</header>
+
+<main>
+  <section id="vHome" class="view center">
+    <div class="emblem" data-emblem></div>
+    <h1>BOBCAT BINGO</h1>
+    <p class="dim">Same Wi-Fi bingo. No internet needed.</p>
+    <button id="btnPlayer" class="primary big">PLAYER</button>
+    <button id="btnHost" class="big">HOST</button>
+  </section>
+
+  <section id="vJoin" class="view center hidden">
+    <div class="emblem sm" data-emblem></div>
+    <h2>Join a game</h2>
+    <div class="card">
+      <label for="inName">Your name</label><input id="inName" type="text" maxlength="16" placeholder="Player">
+      <div id="addrWrap"><label for="inAddr">Host address (shown on host screen)</label><input id="inAddr" type="text" inputmode="url" placeholder="192.168.1.20:8357"></div>
+      <label for="inCode">8-digit code</label><input id="inCode" type="text" inputmode="numeric" maxlength="8" placeholder="12345678">
+      <button id="btnJoin" class="primary big" style="margin-top:14px">JOIN GAME</button>
+    </div>
+    <p class="dim">Quickest way: point your phone camera at the host's QR code.</p>
+  </section>
+
+  <section id="vHost" class="view hidden">
+    <div class="card row between">
+      <div><div class="dim">Room code · Players: <span id="hCount">0</span></div><div id="hCode" class="code"></div></div>
+      <button id="btnQr"><svg class="ic"><use href="#i-qr"/></svg>Join QR</button>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div id="hBall" class="ball" role="button" aria-label="Repeat last number"></div>
+        <div style="flex:1;min-width:150px"><div class="dim">Called <b id="hCalled">0</b> / 75 · newest first</div><div id="hRecent" class="chips"></div></div>
+      </div>
+      <button id="btnDraw" class="go big" style="margin-top:12px"><svg class="ic"><use href="#i-ball"/></svg>DRAW NUMBER</button>
+    </div>
+    <div class="card"><div id="board"></div></div>
+    <div class="row between">
+      <button id="btnNew" class="primary"><svg class="ic"><use href="#i-new"/></svg>New Game</button>
+      <button id="btnEnd" class="danger"><svg class="ic"><use href="#i-power"/></svg>Close Session</button>
+    </div>
+  </section>
+
+  <section id="vPlay" class="view hidden">
+    <button id="btnBingo" class="go big">BINGO!</button>
+    <div class="card row">
+      <div id="pBall" class="ball mini"></div>
+      <div style="flex:1;min-width:0"><div id="pStatus" class="dim">Connecting…</div><div id="pRecent" class="chips"></div></div>
+    </div>
+    <div class="row between">
+      <div class="row"><span class="dim">Cards</span><div id="segCount" class="seg"><button>1</button><button>2</button><button>3</button><button>4</button></div></div>
+      <div id="segView" class="seg"><button data-v="one">Swipe</button><button data-v="all">All</button></div>
+    </div>
+    <div id="cards" class="one"></div>
+    <div id="dots" class="dots"></div>
+    <button id="btnClear">Clear my marks</button>
+  </section>
+</main>
+
+<div id="mQr" class="modal hidden"><div class="card">
+  <h3>Scan to join (same Wi-Fi)</h3>
+  <div id="qr"></div>
+  <select id="selIp" class="hidden" aria-label="Network address"></select>
+  <div id="joinUrl" class="url"></div>
+  <div id="qrCode" class="code"></div>
+  <button class="primary stretch" data-close>DONE</button>
+</div></div>
+
+<div id="mCheck" class="modal hidden"><div class="card">
+  <div class="dim">GAME PAUSED</div>
+  <h2 id="chkName"></h2>
+  <div id="chkVerdict" style="font-weight:800"></div>
+  <div id="chkCard" class="stretch bcard"></div>
+  <button id="btnConfirm" class="go stretch big">CONFIRM BINGO</button>
+  <button id="btnReject" class="danger stretch">Not a bingo — cancel and continue</button>
+</div></div>
+
+<div id="mPause" class="modal hidden"><div class="card">
+  <h2>Game paused</h2>
+  <p id="pauseText"></p>
+  <button id="btnCancelClaim" class="danger stretch">Cancel my BINGO</button>
+</div></div>
+
+<div id="mWin" class="modal hidden"><div class="card">
+  <div id="happy"></div>
+  <div class="shout">BINGO!</div>
+  <h2 id="winName"></h2>
+  <button id="btnWinNew" class="primary stretch big">New Game (same code)</button>
+  <button class="stretch" data-close>Close</button>
+</div></div>
+
+<div id="mSet" class="modal hidden"><div class="card">
+  <div class="emblem sm" data-emblem></div>
+  <h3>Settings</h3>
+  <div class="stretch">
+    <label>Theme</label><div id="segTheme" class="seg"><button data-v="black">Black</button><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
+    <label>Accent colour</label><div id="swatches" class="row"></div>
+    <label>Caller voice (host)</label><div id="segSound" class="seg"><button data-v="on">On</button><button data-v="off">Off</button></div>
+    <label for="selVoice">Voice</label><select id="selVoice"></select>
+    <button id="btnTest" style="margin-top:8px;width:100%"><svg class="ic"><use href="#i-sound"/></svg>Test voice</button>
+  </div>
+  <button class="primary stretch" data-close>DONE</button>
+</div></div>
+
+<div id="toast" class="hidden" role="status"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const L = "BINGO";
+const letter = n => L[Math.floor((n - 1) / 15)];
+const store = {
+  get(k, d, s) { try { const v = (s ? sessionStorage : localStorage).getItem("bobcat_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v, s) { try { (s ? sessionStorage : localStorage).setItem("bobcat_" + k, JSON.stringify(v)); } catch {} }
+};
+const rand = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+const uid = () => Array.from({ length: 12 }, () => rand(36).toString(36)).join("");
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const native = window.Capacitor?.isNativePlatform?.() ? (window.Capacitor.Plugins.BingoLan || window.Capacitor.registerPlugin?.("BingoLan")) : null;
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+
+/* ---------- emblem ---------- */
+const cat = happy => {
+  const svg = $("tpl-cat").content.firstElementChild.cloneNode(true);
+  if (happy) { svg.querySelector(".eyes-open").classList.add("hidden"); svg.querySelector(".mouth").classList.add("hidden"); svg.querySelector(".eyes-happy").classList.remove("hidden"); svg.querySelector(".grin").classList.remove("hidden"); }
+  return svg;
+};
+document.querySelectorAll("[data-emblem]").forEach(box => {
+  const img = new Image(); img.alt = "BOBCAT BINGO emblem";
+  img.onerror = () => img.replaceWith(cat(false));
+  img.src = "icon.png"; box.append(img);
+});
+$("happy").append(cat(true));
+$("happy").firstElementChild.style.cssText = "width:100%;height:100%";
+
+/* ---------- settings ---------- */
+const ACCENTS = { Amber: ["#f59e0b", "#09090b"], Crimson: ["#e11d48", "#fff"], Emerald: ["#10b981", "#09090b"], Cobalt: ["#3b82f6", "#fff"], Violet: ["#8b5cf6", "#fff"], Cyan: ["#06b6d4", "#09090b"] };
+const set = Object.assign({ theme: "dark", accent: "Amber", sound: "on", voice: "" }, store.get("settings", {}));
+function applySettings() {
+  const r = document.documentElement, [a, ink] = ACCENTS[set.accent] || ACCENTS.Amber;
+  r.dataset.theme = set.theme; r.style.setProperty("--accent", a); r.style.setProperty("--ink", ink);
+  for (const [id, v] of [["segTheme", set.theme], ["segSound", set.sound]]) [...$(id).children].forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  [...$("swatches").children].forEach(b => b.style.outline = b.title === set.accent ? "3px solid var(--text)" : "none");
+  store.set("settings", set);
+}
+for (const [name, [hex]] of Object.entries(ACCENTS)) {
+  const b = el("button"); b.title = name; b.setAttribute("aria-label", name); b.style.cssText = `width:40px;height:40px;border-radius:50%;background:${hex}`;
+  b.onclick = () => { set.accent = name; applySettings(); }; $("swatches").append(b);
+}
+for (const [id, key] of [["segTheme", "theme"], ["segSound", "sound"]]) $(id).onclick = e => { const b = e.target.closest("button"); if (b) { set[key] = b.dataset.v; applySettings(); } };
+
+/* ---------- female caller voice ---------- */
+const FEMALE = /female|samantha|zira|jenny|aria|susan|hazel|karen|moira|tessa|victoria|fiona|serena|heera|linda|catherine|clara|libby|sonia|michelle|\+f\d/i;
+async function voiceNames() {
+  if (native) { try { return (await native.voices()).voices; } catch { return []; } }
+  return window.speechSynthesis ? speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang) && v.localService).map(v => v.name) : [];
+}
+async function fillVoices() {
+  const sel = $("selVoice"), names = await voiceNames();
+  sel.replaceChildren(new Option("Automatic (female)", ""), ...names.map(n => new Option(n, n)));
+  sel.value = names.includes(set.voice) ? set.voice : "";
+}
+$("selVoice").onchange = e => { set.voice = e.target.value; applySettings(); say("B... 7."); };
+function say(text) {
+  if (native) { native.speak({ text, voice: set.voice }).catch(() => toast("Voice not ready. Check Android text-to-speech settings.")); return; }
+  if (!window.speechSynthesis) return;
+  const all = speechSynthesis.getVoices(), en = all.filter(v => /^en/i.test(v.lang));
+  const v = all.find(x => x.name === set.voice) || en.find(x => x.localService && FEMALE.test(x.name)) || en.find(x => FEMALE.test(x.name)) || en.find(x => x.localService) || en[0];
+  const u = new SpeechSynthesisUtterance(text);
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-US";
+  u.rate = .85; u.pitch = v && FEMALE.test(v.name) ? 1.05 : 1.35;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+const sayBall = n => { if (set.sound === "on") say(`${letter(n)}, ${n}. ... ${letter(n)}, ${n < 10 ? n : String(n).split("").join(" ") + ". " + n}.`); };
+$("btnTest").onclick = () => say("B, 7. Bobcat Bingo!");
+
+/* ---------- QR code (byte mode, level L, versions 1-5) ---------- */
+function qrSvg(text) {
+  const data = [...new TextEncoder().encode(text)];
+  const T = [[19, 7], [34, 10], [55, 15], [80, 20], [108, 26]];
+  const ver = T.findIndex(t => data.length <= t[0] - 2) + 1;
+  if (!ver) return "";
+  const [nd, ne] = T[ver - 1], bits = [];
+  const put = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push(v >>> i & 1); };
+  put(4, 4); put(data.length, 8); data.forEach(b => put(b, 8)); put(0, 4);
+  while (bits.length % 8) bits.push(0);
+  const cw = []; for (let i = 0; i < bits.length; i += 8) cw.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+  for (let p = 236; cw.length < nd; p ^= 236 ^ 17) cw.push(p);
+  const mul = (a, b) => { let r = 0; for (; b; b >>= 1) { if (b & 1) r ^= a; a <<= 1; if (a & 256) a ^= 285; } return r; };
+  let gen = [1], root = 1;
+  for (let i = 0; i < ne; i++) { const n = [...gen, 0]; gen.forEach((g, j) => n[j + 1] ^= mul(g, root)); gen = n; root = mul(root, 2); }
+  const rem = Array(ne).fill(0);
+  for (const b of cw) { const f = b ^ rem.shift(); rem.push(0); for (let j = 0; j < ne; j++) rem[j] ^= mul(gen[j + 1], f); }
+  const stream = []; [...cw, ...rem].forEach(b => { for (let i = 7; i >= 0; i--) stream.push(b >>> i & 1); });
+  const N = 17 + 4 * ver, m = Array.from({ length: N }, () => Array(N).fill(null));
+  const dot = (r, c, v) => { if (r >= 0 && c >= 0 && r < N && c < N) m[r][c] = v ? 1 : 0; };
+  for (const [R, C] of [[0, 0], [0, N - 7], [N - 7, 0]])
+    for (let r = -1; r < 8; r++) for (let c = -1; c < 8; c++) { const d = Math.max(Math.abs(r - 3), Math.abs(c - 3)); dot(R + r, C + c, d !== 2 && d !== 4); }
+  if (ver > 1) for (let r = -2; r <= 2; r++) for (let c = -2; c <= 2; c++) dot(N - 7 + r, N - 7 + c, Math.max(Math.abs(r), Math.abs(c)) !== 1);
+  for (let i = 8; i < N - 8; i++) { dot(6, i, i % 2 === 0); dot(i, 6, i % 2 === 0); }
+  let f = 1 << 3, d = f << 10;
+  for (let i = 14; i >= 10; i--) if (d >>> i & 1) d ^= 0x537 << (i - 10);
+  f = ((f << 10) | d) ^ 0x5412;
+  const bit = i => f >>> i & 1;
+  for (let i = 0; i < 15; i++) {
+    dot(i < 6 ? i : i < 8 ? i + 1 : N - 15 + i, 8, bit(i));
+    dot(8, i < 8 ? N - 1 - i : i < 9 ? 15 - i : 14 - i, bit(i));
+  }
+  dot(N - 8, 8, 1);
+  let k = 0, up = true;
+  for (let c = N - 1; c > 0; c -= 2) {
+    if (c === 6) c--;
+    for (let i = 0; i < N; i++) {
+      const r = up ? N - 1 - i : i;
+      for (const x of [c, c - 1]) if (m[r][x] === null) m[r][x] = (stream[k++] || 0) ^ ((r + x) % 2 === 0 ? 1 : 0);
+    }
+    up = !up;
+  }
+  let p = ""; m.forEach((row, r) => row.forEach((v, c) => { if (v) p += `M${c + 4} ${r + 4}h1v1h-1z`; }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${N + 8} ${N + 8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${p}" fill="#000"/></svg>`;
+}
+
+/* ---------- common UI ---------- */
+let role = null, toastTimer;
+function toast(t) { $("toast").textContent = t; show("toast", true); clearTimeout(toastTimer); toastTimer = setTimeout(() => show("toast", false), 3500); }
+function view(id) {
+  for (const v of ["vHome", "vJoin", "vHost", "vPlay"]) show(v, v === id);
+  show("btnBack", id !== "vHome"); scrollTo(0, 0);
+}
+function ball(id, n, animate) {
+  const b = $(id), mini = b.classList.contains("mini"), s = el("span");
+  b.className = "ball" + (mini ? " mini" : "") + (n ? " " + letter(n) : "");
+  s.append(el("small", "", n ? letter(n) : ""), el("strong", "", n || "--")); b.replaceChildren(s);
+  if (animate) { void b.offsetWidth; b.classList.add("pop"); }
+}
+const chips = (id, called, max) => $(id).replaceChildren(...called.slice(-max).reverse().map(n => el("i", letter(n), letter(n) + "-" + n)));
+function celebrate(name, isHost) {
+  $("winName").textContent = name; show("btnWinNew", isHost);
+  show("mCheck", false); show("mPause", false); show("mWin", true);
+  for (let i = 0; i < 70; i++) {
+    const c = el("div", "confetti");
+    c.style.cssText = `left:${rand(100)}vw;background:hsl(${rand(360)} 90% 60%);animation-duration:${2 + rand(25) / 10}s;animation-delay:${rand(15) / 10}s`;
+    document.body.append(c); setTimeout(() => c.remove(), 6500);
+  }
+}
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest(".modal").classList.add("hidden"));
+$("btnSettings").onclick = () => { fillVoices(); show("mSet", true); };
+
+/* ---------- card helpers ---------- */
+function makeCard() {
+  const cols = [0, 1, 2, 3, 4].map(c => shuffle(Array.from({ length: 15 }, (_, i) => c * 15 + i + 1)).slice(0, 5).sort((a, b) => a - b));
+  const nums = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) nums.push(r === 2 && c === 2 ? 0 : cols[c][r]);
+  return { nums, marks: nums.map(n => n === 0) };
+}
+const LINES = (() => { const a = []; for (let i = 0; i < 5; i++) a.push([0, 1, 2, 3, 4].map(j => i * 5 + j), [0, 1, 2, 3, 4].map(j => j * 5 + i)); a.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]); return a; })();
+const winLine = (card, called) => LINES.find(l => l.every(i => card.nums[i] === 0 || (card.marks[i] && (!called || called.includes(card.nums[i])))));
+const validCard = c => c && Array.isArray(c.nums) && c.nums.length === 25 && Array.isArray(c.marks) && c.marks.length === 25
+  && c.nums.every((n, i) => Number.isInteger(n) && (i === 12 ? n === 0 : n > (i % 5) * 15 && n <= (i % 5) * 15 + 15)) && new Set(c.nums).size === 25;
+function cardGrid(card, onTap, called) {
+  const g = el("div", "grid5");
+  for (const ch of L) g.append(el("div", "head " + ch, ch));
+  card.nums.forEach((n, i) => {
+    const wrong = called && card.marks[i] && n && !called.includes(n);
+    const b = el("button", "sq" + (card.marks[i] ? " on" : "") + (n ? "" : " free") + (wrong ? " bad" : ""), n || "FREE");
+    if (onTap && n) b.onclick = () => onTap(i, b); else b.tabIndex = -1;
+    g.append(b);
+  });
+  return g;
+}
+
+/* ---------- HOST ---------- */
+let H = null, hostNet = null, hostTimer = null, hostBusy = false, claim = null;
+const newHost = () => ({ code: String(10000000 + rand(90000000)), game: 1, called: [], paused: null, winner: null, rejected: {}, done: [] });
+const publicState = () => ({ code: H.code, game: H.game, called: H.called, paused: H.paused, winner: H.winner, rejected: H.rejected });
+async function api(path, body) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal } : { signal: ctl.signal });
+    if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function startHost() {
+  try {
+    if (native) hostNet = await native.start();
+    else {
+      const info = await api("/api/info");
+      if (!info.canHost) { toast("Only the host device can host. On the computer, open http://localhost:" + (info.port || 8357)); return; }
+      hostNet = { ips: info.ips, port: info.port };
+    }
+  } catch { toast("Hosting needs the Android app, or run “npm run host” on a computer."); return; }
+  H = store.get("host", null, true) || newHost();
+  role = "host"; view("vHost"); setupJoin(); renderHost(false); hostLoop();
+  if (!hostNet.ips.length) toast("No Wi-Fi address found. Connect to Wi-Fi or turn on your hotspot, then reopen Host.");
+  else show("mQr", true);
+}
+function setupJoin() {
+  const sel = $("selIp");
+  sel.replaceChildren(...hostNet.ips.map(ip => new Option(ip, ip)));
+  show("selIp", hostNet.ips.length > 1);
+  sel.onchange = drawQr; $("qrCode").textContent = $("hCode").textContent = H.code; drawQr();
+}
+function drawQr() {
+  const ip = $("selIp").value;
+  const url = ip ? `http://${ip}:${hostNet.port}/?c=${H.code}` : "";
+  $("qr").innerHTML = url ? qrSvg(url) : ""; $("joinUrl").textContent = url || "No network found";
+}
+function renderHost(animate) {
+  const last = H.called[H.called.length - 1];
+  ball("hBall", last, animate); chips("hRecent", H.called, 8);
+  $("hCalled").textContent = H.called.length;
+  const b = $("board"); b.replaceChildren();
+  const wide = matchMedia("(min-width:700px)").matches;
+  for (let r = 0; r < 5; r++) {
+    b.append(el("div", "head " + L[r], L[r]));
+    for (let n = r * 15 + 1; n <= r * 15 + 15; n++) b.append(el("div", L[r] + (H.called.includes(n) ? " on" : "") + (n === last && animate ? " last" : ""), n));
+  }
+  b.dataset.wide = wide;
+  $("btnDraw").disabled = !!(H.paused || H.winner) || H.called.length >= 75;
+  $("btnDraw").lastChild.textContent = H.winner ? "GAME WON" : H.paused ? "PAUSED" : H.called.length >= 75 ? "ALL 75 CALLED" : "DRAW NUMBER";
+  store.set("host", H, true);
+}
+let draw_lock = 0;
+$("btnDraw").onclick = () => {
+  if (H.paused || H.winner || H.called.length >= 75 || Date.now() - draw_lock < 900) return;
+  draw_lock = Date.now();
+  const left = Array.from({ length: 75 }, (_, i) => i + 1).filter(n => !H.called.includes(n));
+  const n = left[rand(left.length)];
+  H.called.push(n); renderHost(true); sayBall(n); hostSync();
+};
+$("hBall").onclick = () => { const n = H.called[H.called.length - 1]; if (n) sayBall(n); };
+function newGame() {
+  H.game++; H.called = []; H.paused = null; H.winner = null; H.rejected = {}; H.done = []; claim = null;
+  show("mCheck", false); show("mWin", false); renderHost(false); hostSync(); toast("New game. Same code: " + H.code);
+}
+$("btnNew").onclick = () => { if (!H.called.length || confirm("Start a new game? The called numbers will be cleared. The code stays the same.")) newGame(); };
+$("btnWinNew").onclick = newGame;
+async function closeSession() {
+  if (!confirm("Close this session? Players are disconnected and the next session gets a new code.")) return false;
+  clearTimeout(hostTimer); role = null;
+  try { if (native) { await native.sync({ state: null }); await native.stop(); } else await api("/api/host", { state: null }); } catch {}
+  H = claim = null; try { sessionStorage.removeItem("bobcat_host"); } catch {}
+  for (const m of ["mCheck", "mWin", "mQr"]) show(m, false);
+  view("vHome"); return true;
+}
+$("btnEnd").onclick = closeSession;
+$("btnQr").onclick = () => show("mQr", true);
+async function hostSync() {
+  if (role !== "host" || hostBusy) return;
+  hostBusy = true;
+  try {
+    const state = publicState();
+    const res = native ? await native.sync({ state }) : await api("/api/host", { state });
+    if (role === "host") handlePlayers(res.players || []);
+  } catch { $("hCount").textContent = "?"; }
+  hostBusy = false;
+}
+async function hostLoop() { clearTimeout(hostTimer); await hostSync(); if (role === "host") hostTimer = setTimeout(hostLoop, 600); }
+function handlePlayers(list) {
+  $("hCount").textContent = list.length;
+  if (H.winner) return;
+  const pending = list.filter(p => p.claim && p.claim.game === H.game && !H.done.includes(p.claim.id) && Array.isArray(p.claim.cards) && p.claim.cards.length && p.claim.cards.length <= 4 && p.claim.cards.every(validCard))
+    .sort((a, b) => a.at - b.at);
+  const first = pending[0];
+  if (!first) { if (claim) { claim = null; H.paused = null; show("mCheck", false); renderHost(false); toast("BINGO call cancelled. Game continues."); } return; }
+  if (claim && claim.claim.id === first.claim.id) return;
+  claim = first; H.paused = { id: first.id, name: String(first.name) };
+  const cards = first.claim.cards;
+  let i = cards.findIndex(c => winLine(c, H.called));
+  const ok = i >= 0;
+  if (!ok) i = Math.max(0, cards.findIndex(c => winLine(c)));
+  $("chkName").textContent = first.name + " called BINGO!";
+  $("chkVerdict").textContent = ok ? `✓ Card ${i + 1} has a line of called numbers` : `✗ No complete line of called numbers. Red squares were not called.`;
+  $("chkVerdict").style.color = ok ? "#10b981" : "#ef4444";
+  $("chkCard").replaceChildren(cardGrid(cards[i], null, H.called));
+  show("mQr", false); show("mCheck", true); renderHost(false);
+  if (set.sound === "on") say("Bingo called. Game paused.");
+}
+$("btnConfirm").onclick = () => {
+  if (!claim) return;
+  H.winner = { id: claim.id, name: String(claim.name) }; H.done.push(claim.claim.id); H.paused = null; claim = null;
+  renderHost(false); celebrate(H.winner.name + " wins!", true); hostSync();
+  if (set.sound === "on") say("Bingo! Congratulations " + H.winner.name + "!");
+};
+$("btnReject").onclick = () => {
+  if (!claim) return;
+  H.done.push(claim.claim.id); H.rejected[claim.id] = claim.claim.id; H.paused = null; claim = null;
+  show("mCheck", false); renderHost(false); hostSync();
+  if (set.sound === "on") say("Not a bingo. The game continues.");
+};
+matchMedia("(min-width:700px)").addEventListener("change", () => { if (role === "host") renderHost(false); });
+
+/* ---------- PLAYER ---------- */
+let P = null, playTimer = null, cardIndex = 0;
+const pid = store.get("pid", null, true) || uid(); store.set("pid", pid, true);
+function startPlayer(code, name) {
+  const saved = store.get("player", null, true);
+  P = saved && saved.code === code ? saved : { code, game: 0, count: 1, view: "one", cards: [], claim: null, called: 0, winSeen: 0 };
+  P.name = name; role = "player"; cardIndex = 0;
+  if (!P.cards.length) P.cards = [0, 1, 2, 3].map(makeCard);
+  ball("pBall"); $("pRecent").replaceChildren(); $("pStatus").textContent = "Connecting…";
+  view("vPlay"); renderCards(); playLoop();
+}
+const savePlayer = () => store.set("player", P, true);
+function renderCards() {
+  const wrap = $("cards"), all = P.view === "all" && P.count > 1;
+  wrap.className = all ? "all" : "one";
+  wrap.replaceChildren(...P.cards.slice(0, P.count).map((card, k) => {
+    const box = el("div", "bcard"), h = el("h3"), title = el("span");
+    const label = () => title.textContent = `Card ${k + 1}${winLine(card) ? " · LINE!" : ""}`;
+    label(); h.append(title);
+    if (all) { const z = el("button"); z.setAttribute("aria-label", "Zoom card " + (k + 1)); z.innerHTML = '<svg class="ic"><use href="#i-zoom"/></svg>'; z.onclick = () => { P.view = "one"; cardIndex = k; renderCards(); }; h.append(z); }
+    box.append(h, cardGrid(card, (i, b) => { card.marks[i] = !card.marks[i]; b.classList.toggle("on", card.marks[i]); label(); savePlayer(); }));
+    return box;
+  }));
+  [...$("segCount").children].forEach((b, i) => b.classList.toggle("on", i + 1 === P.count));
+  [...$("segView").children].forEach(b => b.classList.toggle("on", b.dataset.v === (all ? "all" : "one")));
+  show("segView", P.count > 1);
+  cardIndex = Math.min(cardIndex, P.count - 1);
+  if (!all) wrap.scrollLeft = wrap.children[cardIndex].offsetLeft - wrap.children[0].offsetLeft;
+  dots(); savePlayer();
+}
+function dots() { $("dots").replaceChildren(...(P.count > 1 && P.view === "one" ? P.cards.slice(0, P.count).map((_, i) => el("i", i === cardIndex ? "on" : "")) : [])); }
+$("cards").addEventListener("scroll", () => { const w = $("cards"); if (w.className !== "one") return; const i = Math.round(w.scrollLeft / (w.clientWidth + 12)); if (i !== cardIndex) { cardIndex = i; dots(); } }, { passive: true });
+$("segCount").onclick = e => { const b = e.target.closest("button"); if (b) { P.count = Number(b.textContent); renderCards(); } };
+$("segView").onclick = e => { const b = e.target.closest("button"); if (b) { P.view = b.dataset.v; renderCards(); } };
+$("btnClear").onclick = () => { if (confirm("Clear all marks?")) { P.cards.forEach(c => c.marks = c.nums.map(n => n === 0)); renderCards(); } };
+$("btnBingo").onclick = () => {
+  if (!P.game) return toast("Not connected to the host yet.");
+  if (P.claim) return;
+  P.claim = { id: uid(), game: P.game, cards: P.cards.slice(0, P.count).map(c => ({ nums: c.nums, marks: [...c.marks] })) };
+  savePlayer(); $("pauseText").textContent = "Sending your BINGO to the host…"; show("btnCancelClaim", true); show("mPause", true); playPoll();
+};
+$("btnCancelClaim").onclick = () => { P.claim = null; savePlayer(); show("mPause", false); playPoll(); };
+function applyState(s) {
+  if (s.game !== P.game) {
+    if (P.game) { P.cards = [0, 1, 2, 3].map(makeCard); toast("New game! Here are your new cards."); }
+    P.game = s.game; P.claim = null; P.called = 0; show("mWin", false); renderCards();
+  }
+  const last = s.called[s.called.length - 1];
+  ball("pBall", last, s.called.length > P.called); P.called = s.called.length;
+  chips("pRecent", s.called, 5);
+  $("pStatus").textContent = `Room ${s.code} · ${P.name} · ${s.called.length} called`;
+  if (P.claim && s.rejected[pid] === P.claim.id) { P.claim = null; toast("Host says: not a bingo. Game continues."); }
+  if (s.winner) {
+    P.claim = null;
+    if (P.winSeen !== s.game) { P.winSeen = s.game; celebrate(s.winner.id === pid ? "You won! 🎉" : s.winner.name + " wins!", false); navigator.vibrate?.(200); }
+    show("mPause", false);
+  } else {
+    const mine = !!P.claim;
+    if (mine || s.paused) $("pauseText").textContent = mine ? "Waiting for the host to check your card." : s.paused.name + " called BINGO. The host is checking.";
+    show("btnCancelClaim", mine); show("mPause", mine || !!s.paused);
+  }
+  $("btnBingo").disabled = !!s.winner;
+  savePlayer();
+}
+let polling = false, again = false;
+async function playPoll() {
+  if (role !== "player") return;
+  if (polling) { again = true; return; }
+  polling = true;
+  const me = P, sent = P.claim?.id;
+  try {
+    const res = await api("/api/poll", { code: P.code, id: pid, name: P.name, claim: P.claim });
+    if (role === "player" && P === me) { if (sent === P.claim?.id) applyState(res.state); else again = true; }
+  } catch (e) {
+    if (role === "player" && P === me) $("pStatus").textContent = e.status === 404 ? "No game with this code. Check the host screen." : "Lost the host. Retrying… (same Wi-Fi?)";
+  }
+  polling = false;
+  if (again) { again = false; playPoll(); }
+}
+async function playLoop() { clearTimeout(playTimer); await playPoll(); if (role === "player") playTimer = setTimeout(playLoop, 800); }
+function leavePlayer() {
+  clearTimeout(playTimer); role = null;
+  api("/api/poll", { code: P.code, id: pid, leave: true }).catch(() => {});
+  P.claim = null; savePlayer(); show("mPause", false); show("mWin", false);
+}
+
+/* ---------- navigation ---------- */
+const query = new URLSearchParams(location.search).get("c") || "";
+$("btnHost").onclick = startHost;
+$("btnPlayer").onclick = () => { $("inName").value = store.get("name", ""); if (query) $("inCode").value = query; show("addrWrap", !!native || location.protocol === "file:"); view("vJoin"); };
+$("btnJoin").onclick = () => {
+  const code = $("inCode").value.replace(/\D/g, ""), name = $("inName").value.trim() || "Player";
+  if (code.length !== 8) return toast("Enter the 8-digit code.");
+  store.set("name", name);
+  if (native || location.protocol === "file:") {
+    let addr = $("inAddr").value.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    if (!/^[\w.-]+(:\d+)?$/.test(addr)) return toast("Enter the host address shown under the QR code.");
+    if (!addr.includes(":")) addr += ":8357";
+    window.open(`http://${addr}/?c=${code}`, "_system");
+    return;
+  }
+  history.replaceState(null, "", "?c=" + code);
+  startPlayer(code, name);
+};
+$("btnBack").onclick = async () => {
+  if (role === "host") return void closeSession();
+  if (role === "player") leavePlayer();
+  view("vHome");
+};
+addEventListener("beforeunload", e => { if (role === "host") e.preventDefault(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (role === "player") playLoop(); if (role === "host") hostLoop(); } });
+applySettings();
+if (query) $("btnPlayer").click();
+</script>
+</body>
+</html>
